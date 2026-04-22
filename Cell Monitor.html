@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>DCM Intelligence — Cell Monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="assets/dcm-logo.js"></script>
+<style>
+  :root{
+    --paper:#F7F6F2;
+    --paper-2:#EFEEE8;
+    --ink:#0B0B0C;
+    --ink-2:#1A1A1C;
+    --rule:#E2E0D7;
+    --rule-2:#CFCDC2;
+    --mute:#6B6A63;
+    --mute-2:#9A988E;
+    --yellow:#FFD400;
+    --yellow-deep:#E7BF00;
+    --red:#E5322D;
+    --red-deep:#B8221D;
+    --green:#2E8B57;
+    --radius:2px;
+    --shadow: 0 1px 0 rgba(11,11,12,.04);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:'Inter', system-ui, sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    font-feature-settings:"ss01","cv11","tnum";
+  }
+  .mono{font-family:'Geist Mono', ui-monospace, monospace; font-feature-settings:"tnum","ss01";}
+  .display{font-family:'Space Grotesk', sans-serif; font-feature-settings:"tnum","ss01";}
+  .tnum{font-variant-numeric:tabular-nums}
+
+  /* ========== Layout shell ========== */
+  .app{
+    max-width:1440px;
+    margin:0 auto;
+    padding:20px 28px 48px;
+  }
+
+  /* ========== Top bar ========== */
+  .topbar{
+    display:grid;
+    grid-template-columns: auto 1fr auto;
+    align-items:center;
+    gap:24px;
+    padding:10px 0 14px;
+    border-bottom:1px solid var(--ink);
+    justify-items:center;
+  }
+  .topbar .breadcrumb{
+    justify-self:start;
+  }
+  .topbar .topbar-right{
+    justify-self:end;
+  }
+  .brand{
+    display:flex; align-items:center; gap:12px;
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    letter-spacing:-.01em;
+  }
+  .brand .logomark{
+    width:48px; height:48px; position:relative;
+    display:grid; place-items:center;
+    flex-shrink:0;
+  }
+  .brand .logomark img{
+    width:100%; height:100%; display:block;
+    object-fit:contain;
+    border-radius:50%;
+    transition: filter .25s;
+  }
+  body[data-state="stopped"] .brand .logomark img{
+    filter: hue-rotate(-40deg) saturate(1.4);
+  }
+  body[data-state="nosignal"] .brand .logomark img{
+    filter: grayscale(1) opacity(.55);
+  }
+  .brand .name{font-size:15px; line-height:1}
+  .brand .sub{font-size:10px; color:var(--mute); letter-spacing:.18em; text-transform:uppercase; margin-top:3px}
+  .brand-col{display:flex; flex-direction:column}
+
+  .breadcrumb{
+    display:flex; gap:10px; align-items:center;
+    font-family:'Geist Mono', monospace; font-size:11px;
+    color:var(--mute);
+  }
+  .breadcrumb b{color:var(--ink); font-weight:600}
+  .breadcrumb .sep{color:var(--mute-2)}
+
+  .topbar-right{
+    display:flex; align-items:center; gap:14px;
+  }
+  .export-btn{
+    display:inline-flex; align-items:center; gap:8px;
+    background:var(--ink); color:#fff;
+    border:1px solid var(--ink);
+    border-left:3px solid var(--yellow);
+    padding:7px 12px 7px 10px;
+    font-family:'Space Grotesk', sans-serif;
+    font-size:12px; font-weight:600; letter-spacing:.02em;
+    cursor:pointer; transition: background .15s, color .15s, border-color .15s;
+  }
+  .export-btn svg{color:var(--yellow); transition:transform .2s}
+  .export-btn:hover{background:var(--yellow); color:var(--ink); border-color:var(--yellow-deep)}
+  .export-btn:hover svg{color:var(--ink); transform:translateY(1px)}
+  .export-btn:disabled{opacity:.6; cursor:wait}
+  .export-btn:disabled svg{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .env-pill{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:4px 8px; border:1px solid var(--ink);
+    font-family:'Geist Mono', monospace; font-size:10.5px;
+    background:var(--paper);
+  }
+  .env-pill .dot{width:6px; height:6px; border-radius:50%; background:var(--green)}
+  .clock{
+    font-family:'Geist Mono', monospace;
+    font-size:12px; color:var(--ink);
+  }
+  .lang{
+    display:inline-flex; border:1px solid var(--ink); font-size:11px;
+    font-family:'Geist Mono', monospace;
+  }
+  .lang button{
+    appearance:none; border:0; background:transparent; padding:4px 8px;
+    cursor:pointer; font:inherit; color:var(--ink);
+  }
+  .lang button.on{background:var(--ink); color:var(--yellow)}
+
+  /* ========== Status strip ========== */
+  .statusstrip{
+    display:grid;
+    grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr;
+    border-bottom:1px solid var(--rule);
+    margin-bottom:20px;
+  }
+  .statusstrip > div{
+    padding:14px 18px 14px 0;
+    border-right:1px solid var(--rule);
+  }
+  .statusstrip > div:first-child{padding-left:0}
+  .statusstrip > div:last-child{border-right:0}
+  .kpi-label{
+    font-family:'Geist Mono', monospace; font-size:10px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--mute); margin-bottom:6px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .kpi-label .delta{color:var(--ink); font-weight:500}
+  .kpi-label .delta.up{color:var(--green)}
+  .kpi-label .delta.down{color:var(--red)}
+  .kpi-value{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:32px; font-weight:600; letter-spacing:-.02em; line-height:1;
+    font-variant-numeric:tabular-nums;
+  }
+  .kpi-value small{font-size:14px; color:var(--mute); font-weight:500; margin-left:4px}
+  .kpi-foot{
+    margin-top:8px; font-family:'Geist Mono', monospace; font-size:10.5px;
+    color:var(--mute);
+  }
+
+  /* ========== Main grid ========== */
+  .main{
+    display:grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap:20px;
+  }
+
+  /* ========== Hero cell card ========== */
+  .hero{
+    background:var(--ink);
+    color:var(--paper);
+    position:relative;
+    overflow:hidden;
+    min-height:520px;
+    display:flex; flex-direction:column;
+  }
+  .hero .hero-head{
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:18px 22px; border-bottom:1px solid #232326;
+  }
+  .hero .cell-id{
+    font-family:'Geist Mono', monospace; font-size:11px;
+    color:var(--mute-2); letter-spacing:.16em; text-transform:uppercase;
+  }
+  .hero .cell-name{
+    font-family:'Space Grotesk', sans-serif; font-weight:600;
+    font-size:26px; letter-spacing:-.02em; margin-top:4px;
+  }
+  .hero .cell-meta{
+    font-family:'Geist Mono', monospace; font-size:11px;
+    color:var(--mute-2); margin-top:4px;
+  }
+  .state-badge{
+    display:inline-flex; align-items:center; gap:10px;
+    padding:10px 14px; background:var(--yellow); color:var(--ink);
+    font-family:'Space Grotesk', sans-serif; font-weight:700;
+    letter-spacing:-.01em; font-size:14px;
+    border:1px solid var(--yellow-deep);
+  }
+  .state-badge .sq{
+    width:10px; height:10px; background:var(--ink);
+    animation: pulseSq 1.2s ease-in-out infinite;
+  }
+  @keyframes pulseSq{
+    0%,100%{opacity:1; transform:scale(1)}
+    50%{opacity:.35; transform:scale(.82)}
+  }
+  body[data-state="stopped"] .state-badge{background:var(--red); color:var(--paper); border-color:var(--red-deep)}
+  body[data-state="stopped"] .state-badge .sq{background:var(--paper)}
+  body[data-state="nosignal"] .state-badge{background:#2A2A2D; color:var(--mute-2); border-color:#3A3A3D}
+  body[data-state="nosignal"] .state-badge .sq{background:var(--mute-2); animation:none}
+
+  /* Robot stage */
+  .stage{
+    flex:1; position:relative;
+    background:
+      linear-gradient(#161618,#0E0E10);
+    overflow:hidden;
+  }
+  .stage-grid{
+    position:absolute; inset:0;
+    background-image:
+      linear-gradient(to right, rgba(255,212,0,.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,212,0,.06) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle at 55% 55%, black 40%, transparent 85%);
+  }
+  .stage-corner{
+    position:absolute; font-family:'Geist Mono',monospace; font-size:10px;
+    color:var(--mute); letter-spacing:.14em; text-transform:uppercase;
+  }
+  .stage-corner.tl{top:12px; left:16px}
+  .stage-corner.tr{top:12px; right:16px}
+  .stage-corner.bl{bottom:12px; left:16px}
+  .stage-corner.br{bottom:12px; right:16px}
+
+  .robot-wrap{
+    position:absolute; inset:0;
+    display:grid; place-items:center;
+  }
+  .robot{
+    width:360px; height:360px;
+    animation: bob 6s ease-in-out infinite;
+  }
+  body[data-state="stopped"] .robot{animation:none}
+  body[data-state="nosignal"] .robot{filter:grayscale(1) opacity(.4); animation:none}
+  @keyframes bob{
+    0%,100%{transform:translateY(0)}
+    50%{transform:translateY(-6px)}
+  }
+  .arm{ transform-origin:center; }
+  .arm.j2{animation: j2sweep 4.5s ease-in-out infinite}
+  .arm.j3{animation: j3sweep 3.2s ease-in-out infinite}
+  .arm.j5{animation: j5sweep 2.6s ease-in-out infinite}
+  body[data-state="stopped"] .arm{animation:none !important}
+  body[data-state="nosignal"] .arm{animation:none !important}
+  @keyframes j2sweep{0%,100%{transform:rotate(-6deg)} 50%{transform:rotate(10deg)}}
+  @keyframes j3sweep{0%,100%{transform:rotate(4deg)} 50%{transform:rotate(-14deg)}}
+  @keyframes j5sweep{0%,100%{transform:rotate(-10deg)} 50%{transform:rotate(18deg)}}
+
+  /* Trace dot */
+  .trace{
+    position:absolute; width:6px; height:6px; background:var(--yellow);
+    border-radius:50%;
+    box-shadow:0 0 0 3px rgba(255,212,0,.2), 0 0 12px rgba(255,212,0,.6);
+    offset-path: path("M 80 260 C 160 160, 240 160, 320 240 S 460 320, 520 220");
+    animation: trace 5s linear infinite;
+  }
+  @keyframes trace{
+    from{offset-distance:0%}
+    to{offset-distance:100%}
+  }
+  body[data-state="stopped"] .trace{display:none}
+  body[data-state="nosignal"] .trace{display:none}
+
+  .hero-foot{
+    display:grid; grid-template-columns: repeat(4, 1fr);
+    border-top:1px solid #232326;
+  }
+  .hero-foot > div{
+    padding:14px 16px; border-right:1px solid #232326;
+  }
+  .hero-foot > div:last-child{border-right:0}
+  .hf-label{font-family:'Geist Mono', monospace; font-size:10px; color:var(--mute-2); letter-spacing:.14em; text-transform:uppercase}
+  .hf-val{font-family:'Space Grotesk', sans-serif; font-size:22px; font-weight:600; letter-spacing:-.02em; margin-top:6px; font-variant-numeric:tabular-nums}
+  .hf-val small{font-size:12px; color:var(--mute-2); margin-left:3px}
+
+  /* Corner marks on hero */
+  .hero::before, .hero::after{
+    content:""; position:absolute; width:14px; height:14px;
+    border:2px solid var(--yellow); pointer-events:none;
+  }
+  .hero::before{top:8px; left:8px; border-right:0; border-bottom:0}
+  .hero::after{bottom:8px; right:8px; border-left:0; border-top:0}
+
+  /* ========== Right column ========== */
+  .right{display:flex; flex-direction:column; gap:20px}
+
+  .panel{
+    background:var(--paper);
+    border:1px solid var(--rule);
+  }
+  .panel-head{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:12px 16px; border-bottom:1px solid var(--rule);
+  }
+  .panel-title{
+    font-family:'Space Grotesk', sans-serif; font-weight:600;
+    font-size:13px; letter-spacing:-.01em;
+  }
+  .panel-sub{
+    font-family:'Geist Mono', monospace; font-size:10px;
+    color:var(--mute); letter-spacing:.12em; text-transform:uppercase;
+  }
+
+  /* OEE donut */
+  .oee{
+    padding:18px 16px 14px;
+    display:grid; grid-template-columns: 128px 1fr; gap:18px; align-items:center;
+  }
+  .donut{position:relative; width:128px; height:128px}
+  .donut svg{width:100%; height:100%; transform:rotate(-90deg)}
+  .donut .ring-bg{stroke:var(--rule); fill:none; stroke-width:10}
+  .donut .ring-fg{stroke:var(--ink); fill:none; stroke-width:10; stroke-linecap:butt; transition:stroke-dashoffset .8s}
+  body[data-state="active"] .donut .ring-fg{stroke:var(--ink)}
+  body[data-state="stopped"] .donut .ring-fg{stroke:var(--red)}
+  body[data-state="nosignal"] .donut .ring-fg{stroke:var(--mute-2)}
+  .donut-center{
+    position:absolute; inset:0; display:grid; place-items:center; text-align:center;
+  }
+  .donut-center .num{font-family:'Space Grotesk', sans-serif; font-size:32px; font-weight:600; letter-spacing:-.02em; line-height:1; font-variant-numeric:tabular-nums}
+  .donut-center .lbl{font-family:'Geist Mono', monospace; font-size:9px; color:var(--mute); letter-spacing:.14em; text-transform:uppercase; margin-top:2px}
+
+  .oee-breakdown{display:flex; flex-direction:column; gap:10px}
+  .oee-row{display:grid; grid-template-columns: 64px 1fr 42px; align-items:center; gap:10px}
+  .oee-row .k{font-family:'Geist Mono', monospace; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--mute)}
+  .oee-row .bar{height:6px; background:var(--paper-2); position:relative}
+  .oee-row .bar i{position:absolute; inset:0 auto 0 0; background:var(--ink); display:block}
+  .oee-row .v{font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:13px; text-align:right; font-variant-numeric:tabular-nums}
+
+  /* Axes */
+  .axes{padding:6px 0 0}
+  .axes-row{
+    display:grid; grid-template-columns: 42px 1fr 72px 68px;
+    align-items:center; gap:10px;
+    padding:9px 16px; border-bottom:1px solid var(--rule);
+    font-family:'Geist Mono', monospace; font-size:11px;
+  }
+  .axes-row:last-child{border-bottom:0}
+  .axes-row .jx{font-weight:600; color:var(--ink)}
+  .axes-row .rail{
+    position:relative; height:4px; background:var(--paper-2);
+  }
+  .axes-row .rail i{
+    position:absolute; top:-2px; width:2px; height:8px; background:var(--ink);
+    transition:left .6s ease;
+  }
+  .axes-row .rail b{
+    position:absolute; inset:0 auto 0 0; background:var(--yellow); opacity:.5;
+    transition:width .6s ease;
+  }
+  body[data-state="stopped"] .axes-row .rail i{background:var(--red)}
+  body[data-state="stopped"] .axes-row .rail b{background:var(--red); opacity:.25}
+  body[data-state="nosignal"] .axes-row .rail i{background:var(--mute-2)}
+  body[data-state="nosignal"] .axes-row .rail b{background:var(--mute-2); opacity:.25}
+  .axes-row .deg{color:var(--ink); text-align:right; font-weight:500}
+  .axes-row .tq{color:var(--mute); text-align:right}
+
+  /* IO */
+  .io{
+    display:grid; grid-template-columns: repeat(8, 1fr); gap:0;
+    padding:12px 16px 16px;
+  }
+  .io-cell{
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    padding:8px 0; border-right:1px dashed var(--rule);
+  }
+  .io-cell:last-child, .io-cell:nth-child(8n){border-right:0}
+  .io-led{
+    width:14px; height:14px; background:var(--paper-2); border:1px solid var(--rule-2);
+  }
+  .io-led.on{background:var(--yellow); border-color:var(--yellow-deep);
+    box-shadow: 0 0 0 2px rgba(255,212,0,.25);
+  }
+  body[data-state="stopped"] .io-led.on{background:var(--red); border-color:var(--red-deep); box-shadow:0 0 0 2px rgba(229,50,45,.2)}
+  body[data-state="nosignal"] .io-led.on{background:var(--mute-2); border-color:var(--mute); box-shadow:none}
+  .io-cell .lb{font-family:'Geist Mono', monospace; font-size:9px; color:var(--mute)}
+
+  /* ========== Bottom row ========== */
+  .bottom{
+    display:grid; grid-template-columns: 1.2fr 1fr; gap:20px; margin-top:20px;
+  }
+
+  /* Timeline */
+  .timeline-wrap{padding:14px 16px 16px}
+  .timeline-legend{display:flex; gap:14px; margin-bottom:10px; font-family:'Geist Mono', monospace; font-size:10.5px; color:var(--mute)}
+  .timeline-legend span{display:inline-flex; align-items:center; gap:6px}
+  .sw{width:10px; height:10px; display:inline-block}
+  .sw.y{background:var(--yellow)}
+  .sw.k{background:var(--ink)}
+  .sw.r{background:var(--red)}
+  .sw.g{background:var(--rule-2)}
+  .timeline{
+    position:relative; height:46px; border:1px solid var(--rule); background:var(--paper-2);
+    display:flex; overflow:hidden;
+  }
+  .timeline .seg{height:100%}
+  .timeline .seg.run{background:var(--yellow)}
+  .timeline .seg.idle{background:var(--rule-2)}
+  .timeline .seg.alarm{background:var(--red)}
+  .timeline .seg.setup{background:var(--ink)}
+  .timeline-axis{
+    display:flex; justify-content:space-between; margin-top:6px;
+    font-family:'Geist Mono', monospace; font-size:10px; color:var(--mute);
+  }
+  .timeline-now{
+    position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--ink);
+  }
+  .timeline-now::after{
+    content:""; position:absolute; left:-3px; top:-4px; width:8px; height:8px;
+    background:var(--ink); transform:rotate(45deg);
+  }
+
+  /* Production chart */
+  .prodchart{padding:14px 16px 10px; position:relative}
+  .chart-head{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom:10px;
+  }
+  .chart-head .big{font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:26px; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+  .chart-head .big small{font-size:12px; color:var(--mute); margin-left:4px; font-weight:500}
+  .chart-head .right-lbl{font-family:'Geist Mono', monospace; font-size:10.5px; color:var(--mute); text-align:right}
+  .chart-head .right-lbl b{color:var(--ink); font-weight:600}
+  .sparkline{width:100%; height:90px}
+  .sp-fill{fill:var(--yellow); opacity:.25}
+  .sp-stroke{fill:none; stroke:var(--ink); stroke-width:1.5}
+  body[data-state="stopped"] .sp-fill{fill:var(--red); opacity:.2}
+  body[data-state="stopped"] .sp-stroke{stroke:var(--red)}
+  body[data-state="nosignal"] .sp-fill{fill:var(--mute-2); opacity:.2}
+  body[data-state="nosignal"] .sp-stroke{stroke:var(--mute-2)}
+  .sp-target{stroke:var(--ink); stroke-dasharray:3 3; stroke-width:1; opacity:.5}
+
+  /* Alarms */
+  .alarms{}
+  .alarm-row{
+    display:grid; grid-template-columns: 60px 1fr auto;
+    padding:10px 16px; border-bottom:1px solid var(--rule);
+    align-items:center; gap:12px;
+  }
+  .alarm-row:last-child{border-bottom:0}
+  .alarm-tag{
+    font-family:'Geist Mono', monospace; font-size:10px; font-weight:600;
+    padding:3px 6px; display:inline-block; border:1px solid var(--ink);
+    letter-spacing:.08em;
+  }
+  .alarm-tag.crit{background:var(--red); color:var(--paper); border-color:var(--red-deep)}
+  .alarm-tag.warn{background:var(--yellow); color:var(--ink); border-color:var(--yellow-deep)}
+  .alarm-tag.info{background:var(--paper); color:var(--ink)}
+  .alarm-body{font-size:13px}
+  .alarm-body .code{font-family:'Geist Mono', monospace; font-size:11px; color:var(--mute); margin-right:6px}
+  .alarm-body .desc{color:var(--ink)}
+  .alarm-time{font-family:'Geist Mono', monospace; font-size:11px; color:var(--mute); text-align:right; white-space:nowrap}
+
+  /* Footer strip */
+  .footstrip{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:20px; padding-top:14px; border-top:1px solid var(--ink);
+    font-family:'Geist Mono', monospace; font-size:10.5px; color:var(--mute); letter-spacing:.1em; text-transform:uppercase;
+  }
+  .footstrip .dots{display:inline-flex; gap:4px}
+  .footstrip .dots i{width:6px; height:6px; background:var(--rule-2)}
+  .footstrip .dots i.on{background:var(--yellow)}
+  body[data-state="stopped"] .footstrip .dots i.on{background:var(--red)}
+
+  /* Tweaks panel */
+  .tweaks{
+    position:fixed; right:20px; bottom:20px; z-index:50;
+    background:var(--ink); color:var(--paper);
+    border:1px solid var(--ink);
+    font-family:'Geist Mono', monospace; font-size:11px;
+    width:240px;
+    display:none;
+  }
+  .tweaks.show{display:block}
+  .tweaks h4{
+    margin:0; padding:10px 12px;
+    border-bottom:1px solid #2A2A2D;
+    font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:12px;
+    letter-spacing:.08em; text-transform:uppercase;
+    color:var(--yellow);
+  }
+  .tweaks .group{padding:10px 12px; border-bottom:1px solid #2A2A2D}
+  .tweaks .group:last-child{border-bottom:0}
+  .tweaks label{display:block; color:var(--mute-2); margin-bottom:6px; letter-spacing:.1em; text-transform:uppercase; font-size:9.5px}
+  .tweaks .seg{display:grid; grid-template-columns: 1fr 1fr 1fr; border:1px solid #2A2A2D}
+  .tweaks .seg button{
+    appearance:none; background:transparent; border:0; color:var(--paper);
+    font:inherit; padding:6px 0; cursor:pointer; border-right:1px solid #2A2A2D;
+  }
+  .tweaks .seg button:last-child{border-right:0}
+  .tweaks .seg button.on{background:var(--yellow); color:var(--ink); font-weight:600}
+  body[data-state="stopped"] .tweaks .seg button.on{background:var(--red); color:var(--paper)}
+
+  /* state tint on hero heading */
+  body[data-state="stopped"] .hero .cell-name::after{
+    content:" · DETENIDA"; color:var(--red); font-size:14px; letter-spacing:.06em;
+  }
+  body[data-state="nosignal"] .hero .cell-name::after{
+    content:" · NO SIGNAL"; color:var(--mute-2); font-size:14px; letter-spacing:.06em;
+  }
+
+
+  /* alarm shake when stopped */
+  body[data-state="stopped"] .alarm-tag.crit{
+    animation: flicker 1.4s steps(2) infinite;
+  }
+  @keyframes flicker{50%{opacity:.55}}
+
+  /* Number ticker helper */
+  .tick{display:inline-block; min-width:1ch}
+
+  @media (max-width: 1100px){
+    .main{grid-template-columns: 1fr}
+    .bottom{grid-template-columns: 1fr}
+    .statusstrip{grid-template-columns: repeat(2, 1fr)}
+    .statusstrip > div{border-right:0; border-bottom:1px solid var(--rule)}
+  }
+</style>
+</head>
+<body data-state="active" data-lang="es">
+
+<div class="app">
+
+  <!-- ============== TOP BAR ============== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logomark" aria-hidden="true">
+        <img src="uploads/DCM%20trasnp.png" alt="DCM" width="48" height="48" style="border-radius:50%" />
+      </span>
+      <span class="brand-col">
+        <span class="name">DCM Intelligence</span>
+        <span class="sub">Robotic Cell Control</span>
+      </span>
+    </div>
+
+    <div class="breadcrumb">
+      <span data-i18n="plant">Planta</span>
+      <span class="sep">/</span>
+      <b>MX-QRO-01</b>
+      <span class="sep">/</span>
+      <span data-i18n="line">Línea</span>
+      <span class="sep">/</span>
+      <b>L-03 · Welding</b>
+      <span class="sep">/</span>
+      <span data-i18n="cell">Celda</span>
+      <span class="sep">/</span>
+      <b>R-2000iC · FANUC</b>
+    </div>
+
+    <div class="topbar-right">
+      <span class="env-pill"><span class="dot"></span><span id="linkstate" data-i18n="conn">Conectado</span> · 48ms</span>
+      <span class="clock mono" id="clock">16:42:03</span>
+      <button class="export-btn" id="exportBtn" type="button">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <path d="M12 3v12"/>
+          <path d="M7 10l5 5 5-5"/>
+          <path d="M4 19h16"/>
+        </svg>
+        <span data-i18n="export">Exportar reporte de turno</span>
+      </button>
+      <span class="lang" id="lang">
+        <button data-l="es" class="on">ES</button>
+        <button data-l="en">EN</button>
+      </span>
+    </div>
+  </header>
+
+  <!-- ============== STATUS STRIP ============== -->
+  <section class="statusstrip">
+    <div>
+      <div class="kpi-label">
+        <span data-i18n="state">Estado actual</span>
+        <span class="delta"><span id="uptime">02:14:38</span></span>
+      </div>
+      <div class="kpi-value"><span id="stateLabel" data-i18n="s_active">EN OPERACIÓN</span></div>
+      <div class="kpi-foot" data-i18n="since">Desde 14:27 · Turno B</div>
+    </div>
+    <div>
+      <div class="kpi-label">
+        <span>OEE</span>
+        <span class="delta up">+1.4%</span>
+      </div>
+      <div class="kpi-value tnum"><span id="oeeBig">87.4</span><small>%</small></div>
+      <div class="kpi-foot" data-i18n="target">Meta 85.0% · Turno</div>
+    </div>
+    <div>
+      <div class="kpi-label">
+        <span data-i18n="cycles">Ciclos completos</span>
+        <span class="delta up">+12 <span data-i18n="perhr">/h</span></span>
+      </div>
+      <div class="kpi-value tnum"><span id="cycleCount">1,284</span></div>
+      <div class="kpi-foot" data-i18n="cycletarget">Meta turno 1,400 · 91.7%</div>
+    </div>
+    <div>
+      <div class="kpi-label">
+        <span data-i18n="ct">Tiempo de ciclo</span>
+        <span class="delta down">+0.3s</span>
+      </div>
+      <div class="kpi-value tnum"><span id="ctVal">38.2</span><small>s</small></div>
+      <div class="kpi-foot" data-i18n="ctstd">Estándar 37.9 s</div>
+    </div>
+    <div>
+      <div class="kpi-label">
+        <span data-i18n="alarms">Alarmas activas</span>
+        <span class="delta" id="alarmDelta">2 <span data-i18n="today">hoy</span></span>
+      </div>
+      <div class="kpi-value tnum"><span id="alarmCount">1</span></div>
+      <div class="kpi-foot" data-i18n="lastalarm">Última: hace 04:12</div>
+    </div>
+  </section>
+
+  <!-- ============== MAIN ============== -->
+  <section class="main">
+
+    <!-- HERO -->
+    <div class="hero">
+      <div class="hero-head">
+        <div>
+          <div class="cell-id">Cell · R-2000iC/165F · Node 07</div>
+          <div class="cell-name">Welding Cell 03</div>
+          <div class="cell-meta">SN 4G-FANUC-2021-0347 · FW v9.40P/34 · <span data-i18n="prog">Programa</span> PRG_WELD_SPOT_A</div>
+        </div>
+        <div class="state-badge" id="stateBadge">
+          <span class="sq"></span>
+          <span id="stateBadgeLabel" data-i18n="s_active">EN OPERACIÓN</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="stage-grid"></div>
+        <div class="stage-corner tl">X+ · 0.00</div>
+        <div class="stage-corner tr">Y+ · 0.00</div>
+        <div class="stage-corner bl">TCP · TOOL_01</div>
+        <div class="stage-corner br">UF · WORLD</div>
+
+        <div class="robot-wrap">
+          <!-- Simple FANUC-ish articulated arm SVG -->
+          <svg class="robot" viewBox="0 0 360 360">
+            <!-- base -->
+            <rect x="130" y="290" width="100" height="34" fill="#FFD400"/>
+            <rect x="120" y="284" width="120" height="8" fill="#0B0B0C"/>
+            <text x="180" y="313" text-anchor="middle" font-family="Geist Mono" font-size="10" fill="#0B0B0C" font-weight="600">FANUC</text>
+
+            <!-- J1 column -->
+            <rect x="160" y="230" width="40" height="60" fill="#FFD400" stroke="#0B0B0C" stroke-width="1.5"/>
+
+            <!-- J2 shoulder (animated) -->
+            <g class="arm j2" style="transform-origin: 180px 240px">
+              <rect x="170" y="150" width="20" height="95" rx="2" fill="#FFD400" stroke="#0B0B0C" stroke-width="1.5"/>
+              <circle cx="180" cy="245" r="14" fill="#0B0B0C"/>
+              <circle cx="180" cy="245" r="4" fill="#FFD400"/>
+
+              <!-- J3 elbow -->
+              <g class="arm j3" style="transform-origin: 180px 150px">
+                <rect x="178" y="90" width="100" height="18" rx="2" fill="#FFD400" stroke="#0B0B0C" stroke-width="1.5"/>
+                <circle cx="180" cy="150" r="12" fill="#0B0B0C"/>
+                <circle cx="180" cy="150" r="3" fill="#FFD400"/>
+
+                <!-- J5 wrist + tool -->
+                <g class="arm j5" style="transform-origin: 278px 99px">
+                  <rect x="276" y="94" width="40" height="12" fill="#0B0B0C"/>
+                  <rect x="316" y="90" width="10" height="20" fill="#FFD400" stroke="#0B0B0C" stroke-width="1.2"/>
+                  <!-- welding tip -->
+                  <path d="M 326 100 L 342 92 L 346 100 L 342 108 Z" fill="#E5322D" stroke="#0B0B0C" stroke-width="1.2"/>
+                  <circle cx="346" cy="100" r="2.5" fill="#FFD400">
+                    <animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/>
+                  </circle>
+                </g>
+              </g>
+            </g>
+
+            <!-- workpiece hint -->
+            <g opacity="0.5">
+              <rect x="40" y="268" width="80" height="10" fill="#0B0B0C"/>
+              <text x="80" y="262" text-anchor="middle" font-family="Geist Mono" font-size="9" fill="#9A988E">WORKPIECE</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="trace"></div>
+      </div>
+
+      <div class="hero-foot">
+        <div>
+          <div class="hf-label" data-i18n="speed">Velocidad</div>
+          <div class="hf-val tnum"><span id="spdVal">85</span><small>%</small></div>
+        </div>
+        <div>
+          <div class="hf-label" data-i18n="payload">Carga</div>
+          <div class="hf-val tnum"><span id="loadVal">63.4</span><small>kg</small></div>
+        </div>
+        <div>
+          <div class="hf-label" data-i18n="temp">Temperatura</div>
+          <div class="hf-val tnum"><span id="tempVal">42.1</span><small>°C</small></div>
+        </div>
+        <div>
+          <div class="hf-label" data-i18n="voltage">Consumo</div>
+          <div class="hf-val tnum"><span id="pwrVal">4.82</span><small>kW</small></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="right">
+
+      <!-- OEE panel -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" data-i18n="oee_title">Eficiencia (OEE)</div>
+          <div class="panel-sub">TURNO B · 14:00 → 22:00</div>
+        </div>
+        <div class="oee">
+          <div class="donut">
+            <svg viewBox="0 0 120 120">
+              <circle class="ring-bg" cx="60" cy="60" r="50"/>
+              <circle id="oeeRing" class="ring-fg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="100" stroke-dashoffset="13"/>
+            </svg>
+            <div class="donut-center">
+              <div>
+                <div class="num tnum"><span id="oeeCenter">87</span>%</div>
+                <div class="lbl">OEE</div>
+              </div>
+            </div>
+          </div>
+          <div class="oee-breakdown">
+            <div class="oee-row">
+              <div class="k" data-i18n="avail">Disponib.</div>
+              <div class="bar"><i id="barA" style="width:94%"></i></div>
+              <div class="v tnum">94%</div>
+            </div>
+            <div class="oee-row">
+              <div class="k" data-i18n="perf">Rendim.</div>
+              <div class="bar"><i id="barP" style="width:92%"></i></div>
+              <div class="v tnum">92%</div>
+            </div>
+            <div class="oee-row">
+              <div class="k" data-i18n="qual">Calidad</div>
+              <div class="bar"><i id="barQ" style="width:99%"></i></div>
+              <div class="v tnum">99%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Axes panel -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" data-i18n="axes_title">Ejes del robot · Posición y par</div>
+          <div class="panel-sub">J1 – J6 · DEG · Nm</div>
+        </div>
+        <div class="axes" id="axesList">
+          <!-- rows injected by JS -->
+        </div>
+      </div>
+
+      <!-- IO panel -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" data-i18n="io_title">Señales I/O</div>
+          <div class="panel-sub">DI01 – DI16</div>
+        </div>
+        <div class="io" id="ioGrid">
+          <!-- cells injected -->
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============== BOTTOM ============== -->
+  <section class="bottom">
+
+    <!-- Left: timeline + production -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title" data-i18n="tl_title">Historial del turno · últimos 8 h</div>
+        <div class="panel-sub" id="tlRange">06:00 — 14:00</div>
+      </div>
+      <div class="timeline-wrap">
+        <div class="timeline-legend">
+          <span><i class="sw y"></i> <span data-i18n="run">En operación</span></span>
+          <span><i class="sw g"></i> <span data-i18n="idle">Inactivo</span></span>
+          <span><i class="sw r"></i> <span data-i18n="alarm">Alarma</span></span>
+          <span><i class="sw k"></i> Setup</span>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="seg run"  style="width:22%"></div>
+          <div class="seg idle" style="width:4%"></div>
+          <div class="seg run"  style="width:18%"></div>
+          <div class="seg setup" style="width:3%"></div>
+          <div class="seg run"  style="width:20%"></div>
+          <div class="seg alarm" style="width:2%"></div>
+          <div class="seg run"  style="width:17%"></div>
+          <div class="seg idle" style="width:5%"></div>
+          <div class="seg run"  style="width:9%"></div>
+          <div class="timeline-now" id="tlNow" style="left:78%"></div>
+        </div>
+        <div class="timeline-axis">
+          <span>14:00</span><span>15:00</span><span>16:00</span><span>17:00</span><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span>
+        </div>
+      </div>
+
+      <div class="panel-head" style="border-top:1px solid var(--rule)">
+        <div class="panel-title" data-i18n="prod_title">Producción · piezas / hora</div>
+        <div class="panel-sub">ROLLING 60m</div>
+      </div>
+      <div class="prodchart">
+        <div class="chart-head">
+          <div class="big tnum"><span id="pphNow">162</span><small data-i18n="pph">pph</small></div>
+          <div class="right-lbl">
+            <div><span data-i18n="target_short">Meta</span> <b>160</b> <span data-i18n="pph">pph</span></div>
+            <div><span data-i18n="avg">Prom</span> <b>157</b> · <span data-i18n="peak">Pico</span> <b>172</b></div>
+          </div>
+        </div>
+        <svg class="sparkline" id="spark" viewBox="0 0 600 90" preserveAspectRatio="none">
+          <line class="sp-target" x1="0" y1="30" x2="600" y2="30"/>
+          <path class="sp-fill" id="sparkFill" d=""></path>
+          <path class="sp-stroke" id="sparkStroke" d=""></path>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Right: alarms -->
+    <div class="panel alarms">
+      <div class="panel-head">
+        <div class="panel-title" data-i18n="alarms_title">Alarmas y eventos</div>
+        <div class="panel-sub" data-i18n="last8">ÚLTIMAS 8H</div>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag crit">CRIT</span>
+        <div class="alarm-body">
+          <span class="code">SRVO-050</span>
+          <span class="desc" data-i18n="al1">Colisión detectada · J3 par &gt; 118%</span>
+        </div>
+        <span class="alarm-time">14:31:02 · 04:12</span>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag warn">WARN</span>
+        <div class="alarm-body">
+          <span class="code">INTP-224</span>
+          <span class="desc" data-i18n="al2">Velocidad limitada por seguridad (zona 2)</span>
+        </div>
+        <span class="alarm-time">13:58:41 · 31m</span>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag warn">WARN</span>
+        <div class="alarm-body">
+          <span class="code">WELD-017</span>
+          <span class="desc" data-i18n="al3">Corriente de soldadura fuera de rango, punto 14</span>
+        </div>
+        <span class="alarm-time">13:22:08 · 1h 07m</span>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag info">INFO</span>
+        <div class="alarm-body">
+          <span class="code">SYST-041</span>
+          <span class="desc" data-i18n="al4">Cambio de turno · operador H. Mendoza</span>
+        </div>
+        <span class="alarm-time">14:00:00 · 2h 42m</span>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag info">INFO</span>
+        <div class="alarm-body">
+          <span class="code">PROG-009</span>
+          <span class="desc" data-i18n="al5">Programa PRG_WELD_SPOT_A cargado</span>
+        </div>
+        <span class="alarm-time">14:27:15 · 2h 14m</span>
+      </div>
+      <div class="alarm-row">
+        <span class="alarm-tag info">INFO</span>
+        <div class="alarm-body">
+          <span class="code">MAIN-103</span>
+          <span class="desc" data-i18n="al6">Mantenimiento preventivo programado · 48h</span>
+        </div>
+        <span class="alarm-time">—</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footstrip">
+    <div>DCM INTELLIGENCE · v4.2.1 · NODE MX-QRO-01/R07</div>
+    <div class="dots" id="dots">
+      <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i>
+    </div>
+    <div id="lastSync">SYNC · 00:00:02</div>
+  </footer>
+</div>
+
+<!-- Tweaks -->
+<div class="tweaks" id="tweaks">
+  <h4>Tweaks</h4>
+  <div class="group">
+    <label data-i18n="tw_state">Machine state</label>
+    <div class="seg" id="stateSeg">
+      <button data-s="active" class="on">Active</button>
+      <button data-s="stopped">Stopped</button>
+      <button data-s="nosignal">No signal</button>
+    </div>
+  </div>
+  <div class="group">
+    <label>Language</label>
+    <div class="seg" id="langSeg">
+      <button data-l="es" class="on">ES</button>
+      <button data-l="en">EN</button>
+      <button data-l="both" style="font-size:10px">ES/EN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============= i18n ============= */
+const I18N = {
+  es:{
+    plant:"Planta", line:"Línea", cell:"Celda", conn:"Conectado",
+    state:"Estado actual", s_active:"EN OPERACIÓN", s_stopped:"DETENIDA", s_nosignal:"SIN SEÑAL",
+    since:"Desde 14:27 · Turno B", target:"Meta 85.0% · Turno",
+    cycles:"Ciclos completos", perhr:"/h", cycletarget:"Meta turno 1,400 · 91.7%",
+    ct:"Tiempo de ciclo", ctstd:"Estándar 37.9 s",
+    alarms:"Alarmas activas", today:"hoy", lastalarm:"Última: hace 04:12",
+    speed:"Velocidad", payload:"Carga", temp:"Temperatura", voltage:"Consumo",
+    prog:"Programa",
+    oee_title:"Eficiencia (OEE)", avail:"Disponib.", perf:"Rendim.", qual:"Calidad",
+    axes_title:"Ejes del robot · Posición y par",
+    io_title:"Señales I/O",
+    tl_title:"Historial del turno · últimos 8 h",
+    run:"En operación", idle:"Inactivo", alarm:"Alarma",
+    prod_title:"Producción · piezas / hora", pph:"pph",
+    target_short:"Meta", avg:"Prom", peak:"Pico",
+    alarms_title:"Alarmas y eventos", last8:"ÚLTIMAS 8H",
+    al1:"Colisión detectada · J3 par > 118%",
+    al2:"Velocidad limitada por seguridad (zona 2)",
+    al3:"Corriente de soldadura fuera de rango, punto 14",
+    al4:"Cambio de turno · operador H. Mendoza",
+    al5:"Programa PRG_WELD_SPOT_A cargado",
+    al6:"Mantenimiento preventivo programado · 48h",
+    tw_state:"Estado de la máquina",
+    export:"Exportar reporte de turno",
+  },
+  en:{
+    plant:"Plant", line:"Line", cell:"Cell", conn:"Connected",
+    state:"Current state", s_active:"IN OPERATION", s_stopped:"STOPPED", s_nosignal:"NO SIGNAL",
+    since:"Since 14:27 · Shift B", target:"Target 85.0% · Shift",
+    cycles:"Cycles completed", perhr:"/h", cycletarget:"Shift target 1,400 · 91.7%",
+    ct:"Cycle time", ctstd:"Standard 37.9 s",
+    alarms:"Active alarms", today:"today", lastalarm:"Last: 04:12 ago",
+    speed:"Speed", payload:"Payload", temp:"Temperature", voltage:"Power",
+    prog:"Program",
+    oee_title:"Overall efficiency (OEE)", avail:"Availab.", perf:"Perform.", qual:"Quality",
+    axes_title:"Robot axes · position and torque",
+    io_title:"I/O signals",
+    tl_title:"Shift history · last 8 h",
+    run:"In operation", idle:"Idle", alarm:"Alarm",
+    prod_title:"Production · parts per hour", pph:"pph",
+    target_short:"Target", avg:"Avg", peak:"Peak",
+    alarms_title:"Alarms and events", last8:"LAST 8H",
+    al1:"Collision detected · J3 torque > 118%",
+    al2:"Speed limited by safety (zone 2)",
+    al3:"Welding current out of range, spot 14",
+    al4:"Shift change · operator H. Mendoza",
+    al5:"Program PRG_WELD_SPOT_A loaded",
+    al6:"Scheduled preventive maintenance · 48h",
+    tw_state:"Machine state",
+    export:"Export shift report",
+  }
+};
+
+function applyLang(lang){
+  document.body.dataset.lang = lang;
+  const dict = I18N[lang] || I18N.es;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const k = el.getAttribute('data-i18n');
+    if(dict[k]) el.textContent = dict[k];
+  });
+  // state label reflect current
+  updateStateLabel();
+}
+
+/* ============= State ============= */
+const stateLabelMap = {
+  active:{es:'EN OPERACIÓN', en:'IN OPERATION'},
+  stopped:{es:'DETENIDA', en:'STOPPED'},
+  nosignal:{es:'SIN SEÑAL', en:'NO SIGNAL'},
+};
+function updateStateLabel(){
+  const st = document.body.dataset.state;
+  const lang = document.body.dataset.lang || 'es';
+  const txt = stateLabelMap[st][lang];
+  document.getElementById('stateLabel').textContent = txt;
+  document.getElementById('stateBadgeLabel').textContent = txt;
+}
+function setState(s){
+  document.body.dataset.state = s;
+  document.querySelectorAll('#stateSeg button').forEach(b=>b.classList.toggle('on', b.dataset.s===s));
+  updateStateLabel();
+}
+
+/* ============= Axes ============= */
+const AXES = [
+  {k:'J1', min:-170, max:170, pos:-32, tq:18},
+  {k:'J2', min:-90,  max:145, pos:42,  tq:61},
+  {k:'J3', min:-70,  max:205, pos:-18, tq:84},
+  {k:'J4', min:-190, max:190, pos:12,  tq:22},
+  {k:'J5', min:-125, max:125, pos:-44, tq:47},
+  {k:'J6', min:-360, max:360, pos:128, tq:9 },
+];
+function renderAxes(){
+  const host = document.getElementById('axesList');
+  host.innerHTML = AXES.map(a=>{
+    const span = a.max - a.min;
+    const pct = ((a.pos - a.min)/span)*100;
+    const tqPct = a.tq; // already %
+    return `<div class="axes-row" data-k="${a.k}">
+      <span class="jx">${a.k}</span>
+      <div class="rail"><b style="width:${tqPct}%"></b><i style="left:${pct}%"></i></div>
+      <span class="deg tnum">${a.pos>0?'+':''}${a.pos.toFixed(1)}°</span>
+      <span class="tq tnum">${tqPct}% Nm</span>
+    </div>`;
+  }).join('');
+}
+function tickAxes(){
+  AXES.forEach(a=>{
+    if(document.body.dataset.state==='stopped' || document.body.dataset.state==='nosignal') return;
+    a.pos += (Math.random()-0.5)*4;
+    a.pos = Math.max(a.min+5, Math.min(a.max-5, a.pos));
+    a.tq = Math.max(5, Math.min(95, a.tq + (Math.random()-0.5)*6));
+    const row = document.querySelector(`.axes-row[data-k="${a.k}"]`);
+    if(!row) return;
+    const span = a.max - a.min;
+    const pct = ((a.pos - a.min)/span)*100;
+    row.querySelector('b').style.width = a.tq.toFixed(0)+'%';
+    row.querySelector('i').style.left = pct.toFixed(1)+'%';
+    row.querySelector('.deg').textContent = (a.pos>0?'+':'') + a.pos.toFixed(1) + '°';
+    row.querySelector('.tq').textContent = a.tq.toFixed(0) + '% Nm';
+  });
+}
+
+/* ============= IO ============= */
+function renderIO(){
+  const host = document.getElementById('ioGrid');
+  host.innerHTML = Array.from({length:16}, (_,i)=>{
+    const on = Math.random() > 0.45;
+    return `<div class="io-cell"><span class="io-led ${on?'on':''}"></span><span class="lb">DI${String(i+1).padStart(2,'0')}</span></div>`;
+  }).join('');
+}
+function tickIO(){
+  if(document.body.dataset.state==='nosignal'){
+    document.querySelectorAll('.io-led').forEach(l=>l.classList.remove('on'));
+    return;
+  }
+  // flip a couple
+  const leds = document.querySelectorAll('.io-led');
+  for(let i=0;i<3;i++){
+    const idx = Math.floor(Math.random()*leds.length);
+    leds[idx].classList.toggle('on');
+  }
+}
+
+/* ============= Sparkline ============= */
+const sparkData = Array.from({length:60}, (_,i)=>{
+  const base = 158;
+  return base + Math.sin(i/5)*6 + (Math.random()-0.5)*8;
+});
+function drawSpark(){
+  const W=600,H=90;
+  const pad=4;
+  const min = Math.min(...sparkData) - 6;
+  const max = Math.max(...sparkData) + 6;
+  const step = W / (sparkData.length-1);
+  const pts = sparkData.map((v,i)=>{
+    const x = i*step;
+    const y = pad + (1 - (v-min)/(max-min)) * (H - 2*pad);
+    return [x,y];
+  });
+  const d = 'M ' + pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L ');
+  document.getElementById('sparkStroke').setAttribute('d', d);
+  document.getElementById('sparkFill').setAttribute('d', d + ` L ${W} ${H} L 0 ${H} Z`);
+  // big number
+  document.getElementById('pphNow').textContent = Math.round(sparkData[sparkData.length-1]);
+}
+function tickSpark(){
+  if(document.body.dataset.state==='stopped'){
+    sparkData.push(Math.max(0, sparkData[sparkData.length-1]*0.7 + (Math.random()-0.5)*5));
+  } else if(document.body.dataset.state==='nosignal'){
+    sparkData.push(0);
+  } else {
+    const last = sparkData[sparkData.length-1];
+    sparkData.push(Math.max(120, Math.min(180, last + (Math.random()-0.5)*6)));
+  }
+  sparkData.shift();
+  drawSpark();
+}
+
+/* ============= Status strip ticker ============= */
+let cycles = 1284;
+let ct = 38.2;
+let oee = 87.4;
+let spd = 85, load = 63.4, temp = 42.1, pwr = 4.82;
+
+function tickStats(){
+  const st = document.body.dataset.state;
+  if(st==='active'){
+    cycles += Math.random() < 0.3 ? 1 : 0;
+    ct = Math.max(36, Math.min(41, ct + (Math.random()-0.5)*0.3));
+    oee = Math.max(80, Math.min(92, oee + (Math.random()-0.5)*0.3));
+    spd = 82 + Math.floor(Math.random()*6);
+    load = Math.max(40, Math.min(85, load + (Math.random()-0.5)*1.4));
+    temp = Math.max(38, Math.min(48, temp + (Math.random()-0.5)*0.4));
+    pwr = Math.max(3.8, Math.min(5.6, pwr + (Math.random()-0.5)*0.2));
+  } else if(st==='stopped'){
+    spd = 0;
+    load = Math.max(40, load - 0.3);
+    temp = Math.max(35, temp - 0.2);
+    pwr = Math.max(0.4, pwr - 0.1);
+    oee = Math.max(60, oee - 0.1);
+  } else {
+    // no signal
+    document.getElementById('linkstate').textContent = document.body.dataset.lang==='en' ? 'No signal' : 'Sin señal';
+  }
+  document.getElementById('cycleCount').textContent = cycles.toLocaleString('en-US');
+  document.getElementById('ctVal').textContent = ct.toFixed(1);
+  document.getElementById('oeeBig').textContent = oee.toFixed(1);
+  document.getElementById('oeeCenter').textContent = Math.round(oee);
+  document.getElementById('oeeRing').setAttribute('stroke-dashoffset', 100 - oee);
+  document.getElementById('spdVal').textContent = Math.round(spd);
+  document.getElementById('loadVal').textContent = load.toFixed(1);
+  document.getElementById('tempVal').textContent = temp.toFixed(1);
+  document.getElementById('pwrVal').textContent = pwr.toFixed(2);
+
+  if(st==='active'){
+    document.getElementById('linkstate').textContent = document.body.dataset.lang==='en' ? 'Connected' : 'Conectado';
+  } else if(st==='stopped'){
+    document.getElementById('linkstate').textContent = document.body.dataset.lang==='en' ? 'Halted' : 'Detenido';
+  }
+}
+
+/* ============= Clock + uptime ============= */
+let upSec = 2*3600 + 14*60 + 38;
+let syncSec = 2;
+function tickClock(){
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mm = String(d.getMinutes()).padStart(2,'0');
+  const ss = String(d.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${hh}:${mm}:${ss}`;
+  if(document.body.dataset.state==='active') upSec++;
+  const uh = String(Math.floor(upSec/3600)).padStart(2,'0');
+  const um = String(Math.floor((upSec%3600)/60)).padStart(2,'0');
+  const us = String(upSec%60).padStart(2,'0');
+  document.getElementById('uptime').textContent = `${uh}:${um}:${us}`;
+  syncSec++;
+  document.getElementById('lastSync').textContent = `SYNC · 00:00:${String(syncSec%60).padStart(2,'0')}`;
+  if(syncSec>3) syncSec = 0;
+}
+
+/* ============= Language toggle ============= */
+document.querySelectorAll('#lang button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#lang button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    applyLang(b.dataset.l);
+  });
+});
+document.querySelectorAll('#langSeg button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#langSeg button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    if(b.dataset.l==='both'){
+      // show both by appending en under es is overkill; fallback to ES
+      applyLang('es');
+    } else {
+      applyLang(b.dataset.l);
+      // sync top lang toggle
+      document.querySelectorAll('#lang button').forEach(x=>x.classList.toggle('on', x.dataset.l===b.dataset.l));
+    }
+  });
+});
+
+/* ============= State toggle ============= */
+document.querySelectorAll('#stateSeg button').forEach(b=>{
+  b.addEventListener('click', ()=> setState(b.dataset.s));
+});
+
+/* ============= Edit mode protocol ============= */
+window.addEventListener('message', (e)=>{
+  const d = e.data || {};
+  if(d.type === '__activate_edit_mode') document.getElementById('tweaks').classList.add('show');
+  if(d.type === '__deactivate_edit_mode') document.getElementById('tweaks').classList.remove('show');
+});
+window.parent && window.parent.postMessage({type:'__edit_mode_available'}, '*');
+
+/* ============= Init ============= */
+renderAxes();
+renderIO();
+drawSpark();
+applyLang('es');
+setState('active');
+
+setInterval(tickClock, 1000);
+setInterval(tickStats, 1200);
+setInterval(tickAxes, 900);
+setInterval(tickIO, 1600);
+setInterval(tickSpark, 1100);
+
+/* ============= PDF EXPORT ============= */
+(function(){
+  const btn = document.getElementById('exportBtn');
+  if(!btn) return;
+
+  // Colors (match DCM palette)
+  const K = { ink:'#1a1a1a', yellow:'#FFD700', yellowDeep:'#E7BF00', white:'#FFFFFF', paper:'#F7F7F5', rule:'#E2E0D7', mute:'#6B6A63', red:'#E5322D', green:'#2E8B57', orange:'#E88A1A' };
+
+  function pad(n){return String(n).padStart(2,'0')}
+  function fmtDate(d){
+    const m = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+    return `${pad(d.getDate())} ${m[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function nowTs(){
+    const d = new Date();
+    return `${fmtDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  async function generate(){
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit:'mm', format:'letter', orientation:'portrait' });
+    const PW = doc.internal.pageSize.getWidth();   // ~215.9
+    const PH = doc.internal.pageSize.getHeight();  // ~279.4
+    const M = 12; // margin
+    let y = M;
+
+    // ================= HEADER =================
+    // Logo 20x20mm top-left
+    if(window.DCM_LOGO_B64){
+      doc.addImage(window.DCM_LOGO_B64, 'PNG', M, y, 20, 20, undefined, 'FAST');
+    }
+
+    // Title & subtitle
+    doc.setTextColor(K.ink);
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(16);
+    doc.text('Reporte de turno · DCM Intelligence', M+24, y+7);
+
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(K.mute);
+    doc.text('Planta MX-QRO-01 · Línea L-03 Welding · Celda Welding Cell 03 · Robot FANUC R-2000iC/165F', M+24, y+12.5);
+    doc.setTextColor(K.ink);
+    doc.setFont('courier','normal');
+    doc.setFontSize(7.5);
+    doc.text('NODE MX-QRO-01/R07 · SN 4G-FANUC-2021-0347 · FW v9.40P/34', M+24, y+16.5);
+
+    // Right block
+    const rx = PW - M - 62;
+    doc.setDrawColor(K.ink);
+    doc.setLineWidth(0.3);
+    doc.rect(rx, y, 62, 20);
+    // yellow accent stripe
+    doc.setFillColor(K.yellow);
+    doc.rect(rx, y, 2, 20, 'F');
+
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(K.ink);
+    doc.text('TURNO B', rx+5, y+5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(K.mute);
+    const today = new Date();
+    doc.text(`Fecha   ${fmtDate(today)}`, rx+5, y+9.5);
+    doc.text('Horario 14:00 – 22:00', rx+5, y+13.5);
+    doc.text('Operador H. Mendoza (#4721)', rx+5, y+17.5);
+
+    y += 22;
+    // Divider
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.5);
+    doc.line(M, y, PW-M, y);
+    y += 6;
+
+    // ================= KPIs =================
+    const kpiW = (PW - 2*M - 9) / 4; // 3mm gaps
+    const kpis = [
+      { lbl:'OEE', val: (+document.getElementById('oeeBig').textContent).toFixed(1), unit:'%',  meta:'Meta 85.0%',    delta:'+1.4%',  dUp:true },
+      { lbl:'Ciclos completados', val: document.getElementById('cycleCount').textContent, unit:'',   meta:'Meta 1,400',    delta:'91.7%',  dUp:true },
+      { lbl:'Tiempo de ciclo',    val: document.getElementById('ctVal').textContent,     unit:'s',  meta:'Estd. 37.9 s',  delta:'+0.3s',  dUp:false },
+      { lbl:'Alarmas activas',    val: document.getElementById('alarmCount').textContent, unit:'',  meta:'Hoy: 2',        delta:'1 CRIT', dUp:false, alert:true },
+    ];
+    kpis.forEach((k,i)=>{
+      const x = M + i*(kpiW+3);
+      doc.setDrawColor(K.ink); doc.setLineWidth(0.3);
+      doc.setFillColor(K.white);
+      doc.rect(x, y, kpiW, 22, 'FD');
+      doc.setFillColor(K.yellow);
+      doc.rect(x, y, kpiW, 1.5, 'F');
+
+      doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.setTextColor(K.mute);
+      doc.text(k.lbl.toUpperCase(), x+3, y+5.5);
+
+      doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.setTextColor(K.ink);
+      doc.text(k.val, x+3, y+14);
+      if(k.unit){
+        doc.setFontSize(10); doc.setTextColor(K.mute);
+        const valW = doc.getTextWidth(k.val);
+        doc.text(k.unit, x+3+valW+1, y+14);
+      }
+
+      doc.setFont('helvetica','normal'); doc.setFontSize(6.8); doc.setTextColor(K.mute);
+      doc.text(k.meta, x+3, y+19);
+
+      // delta chip right
+      const dColor = k.alert ? K.red : (k.dUp ? K.ink : K.orange);
+      doc.setFillColor(dColor);
+      doc.setTextColor(K.white);
+      doc.setFont('helvetica','bold'); doc.setFontSize(6.5);
+      const dW = doc.getTextWidth(k.delta) + 4;
+      doc.rect(x+kpiW-dW-3, y+16, dW, 4.5, 'F');
+      doc.text(k.delta, x+kpiW-dW-3+2, y+19.3);
+    });
+    y += 26;
+
+    // ================= TIMELINE =================
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(K.ink);
+    doc.text('HISTORIAL DEL TURNO · 14:00 – 22:00', M, y);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(K.mute);
+    doc.text('Amarillo operación · gris inactivo · rojo alarma · negro setup', PW-M, y, { align:'right' });
+    y += 2.5;
+
+    const tlW = PW - 2*M, tlH = 6;
+    // segments (match on-screen timeline roughly)
+    const segs = [
+      {w:22, c:K.yellow}, {w:4, c:'#CFCDC2'}, {w:18, c:K.yellow}, {w:3, c:K.ink},
+      {w:20, c:K.yellow}, {w:2, c:K.red}, {w:17, c:K.yellow}, {w:5, c:'#CFCDC2'}, {w:9, c:K.yellow}
+    ];
+    let sx = M;
+    segs.forEach(s=>{
+      doc.setFillColor(s.c);
+      doc.rect(sx, y, tlW*s.w/100, tlH, 'F');
+      sx += tlW*s.w/100;
+    });
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.3);
+    doc.rect(M, y, tlW, tlH);
+
+    // NOW marker at 78%
+    const nowX = M + tlW*0.78;
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.6);
+    doc.line(nowX, y-1.2, nowX, y+tlH+1.2);
+    doc.setFillColor(K.ink);
+    doc.triangle(nowX-1.2, y-2.4, nowX+1.2, y-2.4, nowX, y-0.8, 'F');
+
+    y += tlH + 2;
+    doc.setFont('courier','normal'); doc.setFontSize(6.5); doc.setTextColor(K.mute);
+    const hours = ['14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00'];
+    hours.forEach((h,i)=>{
+      const x = M + tlW*(i/(hours.length-1));
+      doc.text(h, x, y+2, { align: i===0?'left':(i===hours.length-1?'right':'center') });
+    });
+    y += 6;
+
+    // ================= OEE + PRODUCTION (two columns) =================
+    const colW = (PW - 2*M - 4) / 2;
+    const secTop = y;
+    const secH = 44;
+
+    // --- Left: OEE ---
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.3);
+    doc.rect(M, secTop, colW, secH);
+    doc.setFillColor(K.ink); doc.rect(M, secTop, colW, 6, 'F');
+    doc.setTextColor(K.yellow); doc.setFont('helvetica','bold'); doc.setFontSize(7.5);
+    doc.text('EFICIENCIA (OEE) · TURNO B', M+3, secTop+4);
+
+    // donut
+    const cx = M + 16, cy = secTop + 26, rO = 10, rI = 6.5;
+    const oeeVal = +document.getElementById('oeeBig').textContent;
+    // bg ring
+    doc.setFillColor(K.rule);
+    doc.circle(cx, cy, rO, 'F');
+    doc.setFillColor(K.paper);
+    doc.circle(cx, cy, rI, 'F');
+    // fg arc via small triangles (approx)
+    const segments = 60;
+    const pct = Math.max(0, Math.min(100, oeeVal))/100;
+    doc.setFillColor(K.ink);
+    for(let i=0;i<segments*pct;i++){
+      const a1 = -Math.PI/2 + (i/segments)*Math.PI*2;
+      const a2 = -Math.PI/2 + ((i+1)/segments)*Math.PI*2;
+      const x1 = cx + Math.cos(a1)*rO, y1 = cy + Math.sin(a1)*rO;
+      const x2 = cx + Math.cos(a2)*rO, y2 = cy + Math.sin(a2)*rO;
+      const x3 = cx + Math.cos(a2)*rI, y3 = cy + Math.sin(a2)*rI;
+      const x4 = cx + Math.cos(a1)*rI, y4 = cy + Math.sin(a1)*rI;
+      doc.triangle(x1,y1,x2,y2,x3,y3,'F');
+      doc.triangle(x1,y1,x3,y3,x4,y4,'F');
+    }
+    // center number
+    doc.setTextColor(K.ink); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+    doc.text(Math.round(oeeVal)+'%', cx, cy+1, { align:'center' });
+    doc.setFont('helvetica','normal'); doc.setFontSize(5.5); doc.setTextColor(K.mute);
+    doc.text('OEE', cx, cy+4, { align:'center' });
+
+    // breakdown bars
+    const bx = M + 32, bw = colW - 36;
+    const bars = [
+      { k:'DISPONIBILIDAD', v:94 },
+      { k:'RENDIMIENTO',    v:92 },
+      { k:'CALIDAD',        v:99 },
+    ];
+    bars.forEach((b,i)=>{
+      const by = secTop + 12 + i*10;
+      doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.setTextColor(K.mute);
+      doc.text(b.k, bx, by);
+      doc.setTextColor(K.ink); doc.setFont('helvetica','bold'); doc.setFontSize(8);
+      doc.text(b.v+'%', bx+bw, by, { align:'right' });
+      // rail
+      doc.setFillColor(K.rule);
+      doc.rect(bx, by+1.5, bw, 2, 'F');
+      doc.setFillColor(K.ink);
+      doc.rect(bx, by+1.5, bw*b.v/100, 2, 'F');
+    });
+
+    // --- Right: Production ---
+    const px = M + colW + 4;
+    doc.setDrawColor(K.ink); doc.rect(px, secTop, colW, secH);
+    doc.setFillColor(K.ink); doc.rect(px, secTop, colW, 6, 'F');
+    doc.setTextColor(K.yellow); doc.setFont('helvetica','bold'); doc.setFontSize(7.5);
+    doc.text('PRODUCCIÓN · PIEZAS / HORA · ROLLING 60m', px+3, secTop+4);
+
+    // big number
+    const pph = document.getElementById('pphNow').textContent;
+    doc.setTextColor(K.ink); doc.setFont('helvetica','bold'); doc.setFontSize(18);
+    doc.text(pph, px+4, secTop+17);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(K.mute);
+    doc.text('pph actual', px+4, secTop+22);
+    // right: meta, prom, pico
+    doc.setFont('helvetica','normal'); doc.setFontSize(6.8); doc.setTextColor(K.mute);
+    doc.text('META 160 pph', px+colW-3, secTop+11, { align:'right' });
+    doc.text('PROM 157 · PICO 172', px+colW-3, secTop+15, { align:'right' });
+
+    // sparkline
+    const spX = px+3, spY = secTop+25, spW = colW-6, spH = 16;
+    // sample data: regenerate a smooth curve
+    const data = [];
+    for(let i=0;i<40;i++) data.push(158 + Math.sin(i/4)*7 + Math.cos(i/3)*3 + (i>36?-5:0) + Math.sin(i/7)*4);
+    const dMin = 140, dMax = 180;
+    // target dashed line at 160
+    const tY = spY + (1 - (160-dMin)/(dMax-dMin))*spH;
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.2);
+    doc.setLineDashPattern([0.8,0.8], 0);
+    doc.line(spX, tY, spX+spW, tY);
+    doc.setLineDashPattern([], 0);
+
+    // area fill (approx with polygon via lines)
+    const step = spW/(data.length-1);
+    doc.setFillColor(K.yellow);
+    doc.setDrawColor(K.yellow);
+    // build polygon points
+    const polyFill = data.map((v,i)=>[spX+i*step, spY + (1 - (v-dMin)/(dMax-dMin))*spH]);
+    polyFill.push([spX+spW, spY+spH]);
+    polyFill.push([spX, spY+spH]);
+    // Draw fill as lines approximation: use lines and fill
+    doc.setGState(new doc.GState({opacity:0.3}));
+    doc.lines(
+      polyFill.slice(1).map((p,i)=>[p[0]-polyFill[i][0], p[1]-polyFill[i][1]]),
+      polyFill[0][0], polyFill[0][1], [1,1], 'F', true
+    );
+    doc.setGState(new doc.GState({opacity:1}));
+    // stroke on top
+    doc.setDrawColor(K.ink); doc.setLineWidth(0.35);
+    const strokeLines = data.slice(1).map((v,i)=>{
+      const x1 = spX + i*step, y1 = spY + (1 - (data[i]-dMin)/(dMax-dMin))*spH;
+      const x2 = spX + (i+1)*step, y2 = spY + (1 - (v-dMin)/(dMax-dMin))*spH;
+      return { x1,y1,x2,y2 };
+    });
+    strokeLines.forEach(l=>doc.line(l.x1,l.y1,l.x2,l.y2));
+
+    y = secTop + secH + 5;
+
+    // ================= EJES J1–J6 =================
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(K.ink);
+    doc.text('EJES DEL ROBOT · POSICIÓN Y PAR (J1 – J6)', M, y);
+    y += 2.5;
+
+    const axesData = [
+      { k:'J1', deg:-32.4, tq:18 }, { k:'J2', deg:42.1,  tq:61 }, { k:'J3', deg:-18.6, tq:84 },
+      { k:'J4', deg:12.3,  tq:22 }, { k:'J5', deg:-44.2, tq:47 }, { k:'J6', deg:128.7, tq:92 },
+    ];
+    const aColW = (PW - 2*M - 6)/3;
+    const aRowH = 14;
+    axesData.forEach((a,i)=>{
+      const col = i%3, row = Math.floor(i/3);
+      const ax = M + col*(aColW+3);
+      const ay = y + row*(aRowH+2);
+      doc.setDrawColor(K.ink); doc.setLineWidth(0.3);
+      doc.rect(ax, ay, aColW, aRowH);
+      // name
+      doc.setFillColor(K.ink); doc.rect(ax, ay, 9, aRowH, 'F');
+      doc.setTextColor(K.yellow); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+      doc.text(a.k, ax+4.5, ay+9, { align:'center' });
+      // angle
+      doc.setTextColor(K.ink); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+      doc.text((a.deg>0?'+':'')+a.deg.toFixed(1)+'°', ax+11, ay+6);
+      // torque bar color
+      const tColor = a.tq>90 ? K.red : (a.tq>70 ? K.orange : K.ink);
+      doc.setFillColor(K.rule);
+      doc.rect(ax+11, ay+8, aColW-15, 2, 'F');
+      doc.setFillColor(tColor);
+      doc.rect(ax+11, ay+8, (aColW-15)*a.tq/100, 2, 'F');
+      doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(K.mute);
+      doc.text(a.tq+'% Nm', ax+aColW-2, ay+12.5, { align:'right' });
+    });
+    y += aRowH*2 + 2 + 5;
+
+    // ================= ALARMAS =================
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(K.ink);
+    doc.text('ALARMAS Y EVENTOS · ÚLTIMAS 8H', M, y);
+    y += 2.5;
+
+    const alarms = [
+      { lvl:'CRIT', code:'SRVO-050', desc:'Colisión detectada · J3 par > 118%',          t:'14:31:02' },
+      { lvl:'WARN', code:'INTP-224', desc:'Velocidad limitada por seguridad (zona 2)',    t:'13:58:41' },
+      { lvl:'WARN', code:'WELD-017', desc:'Corriente de soldadura fuera de rango · punto 14', t:'13:22:08' },
+      { lvl:'INFO', code:'SYST-041', desc:'Cambio de turno · operador H. Mendoza',        t:'14:00:00' },
+      { lvl:'INFO', code:'PROG-009', desc:'Programa PRG_WELD_SPOT_A cargado',             t:'14:27:15' },
+    ];
+    // header row
+    const tW = PW - 2*M;
+    doc.setFillColor(K.ink); doc.rect(M, y, tW, 5, 'F');
+    doc.setTextColor(K.yellow); doc.setFont('helvetica','bold'); doc.setFontSize(6.5);
+    doc.text('NIVEL',      M+2,    y+3.4);
+    doc.text('CÓDIGO',     M+18,   y+3.4);
+    doc.text('DESCRIPCIÓN',M+40,   y+3.4);
+    doc.text('HORA',       PW-M-2, y+3.4, { align:'right' });
+    y += 5;
+
+    alarms.forEach((a,i)=>{
+      const rowH = 6;
+      if(i%2===0){ doc.setFillColor(K.paper); doc.rect(M, y, tW, rowH, 'F'); }
+      // badge
+      const bg = a.lvl==='CRIT' ? K.red : (a.lvl==='WARN' ? K.yellow : K.white);
+      const fg = a.lvl==='WARN' ? K.ink : (a.lvl==='INFO' ? K.ink : K.white);
+      doc.setDrawColor(K.ink); doc.setLineWidth(0.2);
+      doc.setFillColor(bg);
+      doc.rect(M+2, y+1.3, 12, 3.5, 'FD');
+      doc.setTextColor(fg); doc.setFont('helvetica','bold'); doc.setFontSize(6);
+      doc.text(a.lvl, M+8, y+3.9, { align:'center' });
+      // code
+      doc.setFont('courier','normal'); doc.setFontSize(7); doc.setTextColor(K.mute);
+      doc.text(a.code, M+18, y+4);
+      // desc
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(K.ink);
+      doc.text(a.desc, M+40, y+4);
+      // time
+      doc.setFont('courier','normal'); doc.setFontSize(7); doc.setTextColor(K.mute);
+      doc.text(a.t, PW-M-2, y+4, { align:'right' });
+      y += rowH;
+    });
+    y += 4;
+
+    // ================= SIGNATURES =================
+    const sigY = PH - M - 22;
+    const sigW = (PW - 2*M - 10)/3;
+    const sigs = ['OPERADOR', 'SUPERVISOR', 'JEFE DE PRODUCCIÓN'];
+    sigs.forEach((s,i)=>{
+      const sx = M + i*(sigW+5);
+      doc.setDrawColor(K.ink); doc.setLineWidth(0.4);
+      doc.line(sx, sigY, sx+sigW, sigY);
+      doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.setTextColor(K.mute);
+      doc.text(s, sx, sigY+3.5);
+      doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(K.mute);
+      doc.text('Nombre y firma', sx, sigY+7);
+    });
+
+    // ================= FOOTER =================
+    const fY = PH - M - 4;
+    // small logo
+    if(window.DCM_LOGO_B64){
+      doc.addImage(window.DCM_LOGO_B64, 'PNG', M, fY-3.5, 5, 5, undefined, 'FAST');
+    }
+    doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.setTextColor(K.ink);
+    doc.text('DCM Intelligence', M+6.5, fY);
+    doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(K.mute);
+    doc.text('· Planta MX-QRO-01 · Generado ' + nowTs(), M+28, fY);
+    doc.text('Página 1 / 1', PW-M, fY, { align:'right' });
+
+    // yellow footer accent line
+    doc.setDrawColor(K.yellow); doc.setLineWidth(0.8);
+    doc.line(M, PH - M - 8, PW-M, PH - M - 8);
+
+    const filename = `DCM_Reporte_Turno_${fmtDate(new Date()).replace(/\s/g,'-')}.pdf`;
+    doc.save(filename);
+  }
+
+  btn.addEventListener('click', async ()=>{
+    btn.disabled = true;
+    try { await generate(); }
+    catch(err){ console.error(err); alert('Error generando reporte: ' + err.message); }
+    finally { setTimeout(()=>{ btn.disabled = false; }, 500); }
+  });
+})();
+</script>
+</body>
+</html>
